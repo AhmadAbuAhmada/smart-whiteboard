@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Smart Whiteboard</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#fff;touch-action:none;
+    user-select:none;-webkit-user-select:none;font-family:Arial,sans-serif}
+  canvas{position:absolute;top:0;left:0;touch-action:none}
+  #toolbar{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;
+    gap:10px;align-items:center;background:rgba(25,25,25,.88);padding:10px 16px;border-radius:34px;z-index:10}
+  #toolbar button{width:50px;height:50px;border-radius:50%;border:3px solid transparent;
+    font-size:18px;color:#fff;background:#444;cursor:pointer}
+  #toolbar button.active{border-color:#00bceb}
+  #toolbar .sep{width:1px;height:36px;background:#777}
+  #ring{position:absolute;border:2px solid #00bceb;background:rgba(0,188,235,.08);
+    border-radius:50%;pointer-events:none;display:none;z-index:9;transform:translate(-50%,-50%)}
+  #debug{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.75);color:#0f0;
+    font:13px monospace;padding:8px 10px;border-radius:6px;display:none;z-index:11;white-space:pre}
+</style>
+</head>
+<body>
+<canvas id="board"></canvas>
+<div id="ring"></div>
+<div id="debug"></div>
+
+<div id="toolbar">
+  <button class="color active" data-color="#111111" style="background:#111111"></button>
+  <button class="color" data-color="#0050d8" style="background:#0050d8"></button>
+  <button class="color" data-color="#d8262c" style="background:#d8262c"></button>
+  <button class="color" data-color="#1a9e3f" style="background:#1a9e3f"></button>
+  <div class="sep"></div>
+  <button id="size" title="Pen size">M</button>
+  <button id="undo" title="Undo">&#8630;</button>
+  <button id="redo" title="Redo">&#8631;</button>
+  <button id="clear" title="Clear">&#10006;</button>
+  <button id="dbg" title="Calibration">&#9881;</button>
+</div>
+
+<script>
+/* ================= CONFIGURATION (tune with calibration overlay) ================= */
+const CONFIG = {
+  PALM_CONTACT_PX: 28,     // contact width/height (CSS px) at or above this = erase
+  MULTI_TOUCH_ERASE: 3,    // this many simultaneous touches = erase (fallback)
+  CORRECTION_MS: 180,      // remove ink if a touch turns into a palm within this time
+  ERASER_MIN: 50,          // minimum eraser diameter (px)
+  ERASER_SCALE: 1.8,       // eraser diameter = contact size x scale
+  ERASER_MAX: 260,         // maximum eraser diameter (px)
+  PEN_SIZES: { S: 2.5, M: 4.5, L: 9 }
+};
+
+/* ================= STATE ================= */
+const canvas = document.getElementById('board');
+const ctx = canvas.getContext('2d', { desynchronized: true }); // low-latency rendering
+const ring = document.getElementById('ring');
+const dbg = document.getElementById('debug');
+
+const strokes = [];        // vector history: {type:'ink'|'erase'|'clear', gesture, ...}
+let redoStack = [];
+const active = new Map();  // pointerId -> {stroke, pointerType, start}
+let gesture = 0;
+let color = '#111111';
+let sizeKey = 'M';
+let debugOn = false;
+
+/* ================= CANVAS SETUP ================= */
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(innerWidth * dpr);
+  canvas.height = Math.round(innerHeight * dpr);
+  canvas.style.width = innerWidth + 'px';
+  canvas.style.height = innerHeight + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  redraw();
+}
+window.addEventListener('resize', resize);
+
+/* ================= RENDERING ================= */
+function drawSegment(s, a, b) {
+  ctx.save();
+  if (s.type === 'erase') {
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.strokeStyle = 'rgba(0,0,0,1)';
+    ctx.lineWidth = b.w;
+  } else {
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = s.width;
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStroke(s) {
+  if (s.type === 'clear') { ctx.clearRect(0, 0, innerWidth, innerHeight); return; }
+  const p = s.points;
+  if (p.length === 1) { drawSegment(s, p[0], p[0]); return; }
+  for (let i = 1; i < p.length; i++) drawSegment(s, p[i - 1], p[i]);
+}
+
+function redraw() {
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  for (const s of strokes) drawStroke(s);
+}
+
+/* ================= DETECTION HELPERS ================= */
+function contactSize(e) { return Math.max(e.width || 0, e.height || 0); }
+function isPalm(e) { return contactSize(e) >= CONFIG.PALM_CONTACT_PX; }
+function eraserSize(e) {
+  const d = contactSize(e) * CONFIG.ERASER_SCALE;
+  return Math.min(CONFIG.ERASER_MAX, Math.max(CONFIG.ERASER_MIN, d));
+}
+function touchCount() {
+  let n = 0;
+  active.forEach(v => { if (v.pointerType === 'touch') n++; });
+  return n;
+}
+function lastPoint(s) { return s.points[s.points.length - 1]; }
+
+/* Convert an in-progress ink stroke into an erase stroke */
+function convertToErase(id) {
+  const entry = active.get(id);
+  if (!entry || entry.stroke.type === 'erase') return;
+  const inkStroke = entry.stroke;
+  const last = lastPoint(inkStroke);
+  if (performance.now() - entry.start < CONFIG.CORRECTION_MS) {
+    const idx = strokes.indexOf(inkStroke);
+    if (idx > -1) { strokes.splice(idx, 1); redraw(); }   // remove stray ink
+  }
+  const er = { type: 'erase', gesture: inkStroke.gesture,
+               points: [{ x: last.x, y: last.y, w: CONFIG.ERASER_MIN * 1.5 }] };
+  strokes.push(er);
+  entry.stroke = er;
+  drawStroke(er);
+}
+function convertAllTouchesToErase() {
+  active.forEach((v, id) => { if (v.pointerType === 'touch') convertToErase(id); });
+}
+
+/* ================= UI FEEDBACK ================= */
+function showRing(pt, type) {
+  if (type !== 'erase') { ring.style.display = 'none'; return; }
+  ring.style.display = 'block';
+  ring.style.left = pt.x + 'px';
+  ring.style.top = pt.y + 'px';
+  ring.style.width = ring.style.height = pt.w + 'px';
+}
+function showDebug(e, type) {
+  if (!debugOn) return;
+  dbg.textContent =
+    'pointerType : ' + e.pointerType + '
+' +
+    'contact w/h : ' + (e.width || 0).toFixed(1) + ' x ' + (e.height || 0).toFixed(1) + ' px
+' +
+    'pressure    : ' + (e.pressure || 0).toFixed(2) + '
+' +
+    'touches     : ' + touchCount() + '
+' +
+    'mode        : ' + type.toUpperCase() + '
+' +
+    'palm thresh : ' + CONFIG.PALM_CONTACT_PX + ' px';
+}
+
+/* ================= POINTER HANDLING ================= */
+canvas.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  if (active.size === 0) gesture++;
+
+  let type = 'ink';
+  if (e.pointerType === 'pen') {
+    if (e.buttons & 32) type = 'erase';                       // pen eraser end
+  } else if (e.pointerType === 'touch') {
+    if (isPalm(e) || touchCount() + 1 >= CONFIG.MULTI_TOUCH_ERASE) type = 'erase';
+  }
+
+  const pt = { x: e.clientX, y: e.clientY, w: eraserSize(e) };
+  const s = type === 'erase'
+    ? { type, gesture, points: [pt] }
+    : { type, gesture, color, width: CONFIG.PEN_SIZES[sizeKey], points: [pt] };
+
+  strokes.push(s);
+  redoStack = [];
+  active.set(e.pointerId, { stroke: s, pointerType: e.pointerType, start: performance.now() });
+  drawStroke(s);
+
+  if (type === 'erase' && e.pointerType === 'touch') convertAllTouchesToErase();
+  showRing(pt, type);
+  showDebug(e, type);
+});
+
+canvas.addEventListener('pointermove', e => {
+  const entry = active.get(e.pointerId);
+  if (!entry) return;
+  let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  if (!evs.length) evs = [e];
+
+  for (const ev of evs) {
+    if (entry.pointerType === 'touch' && entry.stroke.type === 'ink' && isPalm(ev)) {
+      convertToErase(e.pointerId);
+    }
+    const s = entry.stroke;
+    const last = lastPoint(s);
+    const pt = { x: ev.clientX, y: ev.clientY, w: eraserSize(ev) };
+    if (Math.hypot(pt.x - last.x, pt.y - last.y) < 0.5) continue;
+    s.points.push(pt);
+    drawSegment(s, last, pt);
+    showRing(pt, s.type);
+  }
+  showDebug(e, entry.stroke.type);
+});
+
+function endPointer(e) {
+  active.delete(e.pointerId);
+  if (active.size === 0) ring.style.display = 'none';
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ================= TOOLBAR ================= */
+document.querySelectorAll('.color').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.color').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    color = b.dataset.color;
+  });
+});
+document.getElementById('size').addEventListener('click', ev => {
+  const keys = Object.keys(CONFIG.PEN_SIZES);
+  sizeKey = keys[(keys.indexOf(sizeKey) + 1) % keys.length];
+  ev.currentTarget.textContent = sizeKey;
+});
+document.getElementById('undo').addEventListener('click', () => {
+  if (!strokes.length) return;
+  const g = strokes[strokes.length - 1].gesture;
+  const group = [];
+  while (strokes.length && strokes[strokes.length - 1].gesture === g) group.unshift(strokes.pop());
+  redoStack.push(group);
+  redraw();
+});
+document.getElementById('redo').addEventListener('click', () => {
+  const group = redoStack.pop();
+  if (!group) return;
+  strokes.push(...group);
+  redraw();
+});
+document.getElementById('clear').addEventListener('click', () => {
+  strokes.push({ type: 'clear', gesture: ++gesture });
+  redoStack = [];
+  redraw();
+});
+document.getElementById('dbg').addEventListener('click', ev => {
+  debugOn = !debugOn;
+  dbg.style.display = debugOn ? 'block' : 'none';
+  ev.currentTarget.classList.toggle('active', debugOn);
+  if (debugOn) dbg.textContent = 'Touch the screen with a fingertip, then the back of your hand.';
+});
+
+resize();
+</script>
+</body>
+</html>
