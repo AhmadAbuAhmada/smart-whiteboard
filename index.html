@@ -1,1 +1,444 @@
-
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<meta name="color-scheme" content="light"/>
+<title>Cisco Natural Erase — Desk Pro G2 / Board Pro G2/G3</title>
+<style>
+:root{
+  --bg:#F2F4F5; --canvas:#FFFFFF; --ink:#0A0A0A;
+  --toolbar-bg:#0D0D0D; --toolbar-pill:#1E1E1E; --toolbar-active:#005073;
+  --toolbar-icon:#FFFFFF; --border:#E6E8EA;
+  --shadow:0 8px 32px rgba(0,0,0,.18),0 2px 8px rgba(0,0,0,.12);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;padding:0;overflow:hidden;overscroll-behavior:none;touch-action:none}
+body{font-family:"CiscoSans","Inter",-apple-system,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:var(--bg);-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent;user-select:none}
+.topbar{position:fixed;inset:0 0 auto 0;height:48px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;padding:0 16px;z-index:30}
+.topbar .title{font-size:14px;font-weight:600;letter-spacing:.02em;color:#0D0D0D;display:flex;align-items:center;gap:8px}
+.topbar .chip{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#005073;background:#E6F0F5;border:1px solid #C9DFEA;padding:5px 9px;border-radius:999px}
+.topbar .spacer{flex:1}
+.topbar .meta{font-size:12px;color:#5F6368;display:flex;align-items:center;gap:14px}
+.meta b{color:#0D0D0D}
+.dot{width:8px;height:8px;border-radius:50%;background:#0BA665;box-shadow:0 0 0 3px #E8F5EE;display:inline-block}
+.stage{position:fixed;inset:48px 0 86px 0;background:var(--bg);display:grid;place-items:center;padding:10px 12px}
+.canvas-wrap{position:relative;width:min(1680px,100%);height:100%;background:var(--canvas);border:1px solid var(--border);border-radius:16px;box-shadow:0 4px 24px rgba(0,0,0,.07);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+#drawCanvas{z-index:2}
+#overlayCanvas{z-index:3;pointer-events:none}
+.toolbar-dock{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:40;display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
+.toolbar{pointer-events:auto;display:flex;align-items:center;gap:6px;background:var(--toolbar-bg);border-radius:999px;padding:8px 10px;box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.08)}
+.sep{width:1px;height:28px;background:rgba(255,255,255,.12);margin:0 4px}
+.tool{width:40px;height:40px;border-radius:999px;border:1px solid transparent;background:transparent;color:var(--toolbar-icon);display:grid;place-items:center;cursor:pointer;transition:background .15s,border-color .15s,transform .08s}
+.tool:active{transform:scale(.96)}
+.tool.active{background:var(--toolbar-active);border-color:rgba(255,255,255,.18)}
+.tool:hover{background:rgba(255,255,255,.08)}
+.tool svg{width:20px;height:20px}
+.tip{font-size:11px;color:#DADCE0;letter-spacing:.02em;background:rgba(13,13,13,.92);border:1px solid rgba(255,255,255,.08);padding:6px 10px;border-radius:999px;box-shadow:var(--shadow)}
+.swatches{display:flex;align-items:center;gap:6px;padding:2px 4px}
+.swatch{width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.92);box-shadow:0 1px 4px rgba(0,0,0,.3);cursor:pointer}
+.swatch.active{box-shadow:0 0 0 3px #fff,0 1px 6px rgba(0,0,0,.4);transform:scale(1.06)}
+.thickness{display:flex;align-items:center;gap:8px;padding:0 6px}
+.thickness input[type=range]{width:86px;accent-color:#fff}
+.thickness label{font-size:11px;color:#E8EAED;letter-spacing:.04em;text-transform:uppercase}
+.toast{position:fixed;left:50%;top:62px;transform:translateX(-50%);background:#0D0D0D;color:#fff;font-size:13px;font-weight:500;padding:9px 14px;border-radius:999px;z-index:50;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.show{opacity:1}
+.hint{position:fixed;right:14px;top:62px;width:360px;z-index:35;background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.12);padding:14px 14px 12px}
+.hint h4{margin:0 0 6px;font-size:13px;color:#0D0D0D}
+.hint p{margin:0;font-size:12.5px;line-height:1.5;color:#4A4E53}
+.hint .row{display:flex;gap:8px;margin-top:10px}
+.hint button{flex:1;padding:8px 10px;border-radius:999px;border:1px solid var(--border);background:#fff;font-size:12px;font-weight:600;cursor:pointer}
+.hint button.primary{background:#0D0D0D;color:#fff;border-color:#0D0D0D}
+.hint .close{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:50%;border:1px solid var(--border);background:#fff;display:grid;place-items:center;cursor:pointer}
+.eraser-cursor{position:fixed;pointer-events:none;z-index:45;width:36px;height:36px;border-radius:50%;border:2px solid rgba(13,13,13,.9);background:rgba(255,255,255,.72);box-shadow:0 2px 10px rgba(0,0,0,.18);display:none;align-items:center;justify-content:center;font-size:10px;font-weight:800;letter-spacing:.06em;color:#0D0D0D}
+.eraser-cursor.on{display:flex}
+.stats{position:fixed;left:12px;bottom:14px;z-index:25;background:rgba(255,255,255,.96);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:11px;color:#4A4E53;line-height:1.4;box-shadow:0 4px 16px rgba(0,0,0,.08)}
+.stats b{color:#0D0D0D}
+@media (max-width:900px){ .hint{left:12px;right:12px;width:auto} .toolbar{padding:6px 8px} .tool{width:38px;height:38px} }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="title">
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#0D0D0D" d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9l-3 3v-3H6a2 2 0 0 1-2-2V6Z"/></svg>
+    Whiteboard <span style="font-weight:400;color:#5F6368">• Natural Erase</span>
+  </div>
+  <span class="chip">Desk Pro G2 • Board Pro G2/G3</span>
+  <div class="spacer"></div>
+  <div class="meta"><span><span class="dot"></span> <b id="modeLabel">Pen</b> <span id="modeDetail">• 1-finger draws</span></span><span style="opacity:.35">|</span><span id="strokeCount">0 strokes</span></div>
+</div>
+<div class="stage">
+  <div class="canvas-wrap" id="wrap">
+    <canvas id="drawCanvas" aria-label="Whiteboard canvas"></canvas>
+    <canvas id="overlayCanvas" aria-hidden="true"></canvas>
+  </div>
+</div>
+<div class="toolbar-dock">
+  <div class="toolbar" id="toolbar">
+    <button class="tool active" data-tool="pen" title="Pen (P)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 19l-5 1 1-5 9-9a2 2 0 0 1 2.8 2.8l-8 10Z"/><path d="M13.5 6.5l4 4"/></svg></button>
+    <button class="tool" data-tool="marker" title="Marker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M14 3l7 7-9 9H5v-7l9-9Z"/><path d="M5 19l2-2"/><path d="M14 6l4 4"/></svg></button>
+    <button class="tool" data-tool="highlighter" title="Highlighter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 15l8-8a2 2 0 0 1 2.8 0l3 3a2 2 0 0 1 0 2.8l-8 8H3v-6Z"/></svg></button>
+    <div class="sep"></div>
+    <div class="swatches">
+      <button class="swatch active" data-color="#0A0A0A" style="background:#0A0A0A" title="Black"></button>
+      <button class="swatch" data-color="#0A57A6" style="background:#0A57A6" title="Cisco Blue"></button>
+      <button class="swatch" data-color="#C4122F" style="background:#C4122F" title="Red"></button>
+      <button class="swatch" data-color="#0BA665" style="background:#0BA665" title="Green"></button>
+      <button class="swatch" data-color="#E67E00" style="background:#E67E00" title="Orange"></button>
+      <button class="swatch" data-color="#6A4DFF" style="background:#6A4DFF" title="Purple"></button>
+    </div>
+    <div class="sep"></div>
+    <div class="thickness"><label for="thick">Size</label><input id="thick" type="range" min="1" max="24" value="4" step="1"/></div>
+    <div class="sep"></div>
+    <button class="tool" data-action="undo" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 8H5V4"/><path d="M5 8A8 8 0 1 0 13 3"/></svg></button>
+    <button class="tool" data-action="redo" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M15 8h4V4"/><path d="M19 8A8 8 0 1 1 11 3"/></svg></button>
+    <button class="tool" data-action="clear" title="Clear board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M7 6l1 12a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2l1-12"/></svg></button>
+    <div class="sep"></div>
+    <button class="tool" id="btnEraser" data-tool="eraser" title="Eraser — Natural Erase is automatic: 2-finger wipe = erase"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M18 13l-7 7H5l7-7a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3Z"/><path d="M14 6l4 4"/></svg></button>
+    <button class="tool" data-action="save" title="Export PNG"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 15V3"/><path d="M8 11l4 4 4-4"/><path d="M3 17v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3"/></svg></button>
+  </div>
+  <div class="tip" id="tip">Natural Erase: draw with <b>1 finger</b> — erase with a <b>2-finger wipe</b>. No toolbar needed.</div>
+</div>
+<div class="toast" id="toast"></div>
+<div class="eraser-cursor" id="eraserCursor">ERASE</div>
+<div class="hint" id="hint">
+  <button class="close" id="hintClose">✕</button>
+  <h4>Natural hand-erase — zero buttons</h4>
+  <p>Write with <b>one finger</b> as normal. To erase, place <b>two fingers</b> down together and <b>wipe</b> over the ink — horizontal, vertical, diagonal or circular. The board switches instantly and erases only under the wipe. Lift back to one finger to draw again.</p>
+  <p style="margin-top:8px;color:#6B7280">On Cisco touch panels true palm-area discrimination is firmware-filtered before the WebView, so <b>2-finger wipe</b> is the guaranteed gesture. The engine heals strokes so you can erase a corner without shattering the line.</p>
+  <div class="row"><button class="primary" id="hintGotIt">Got it — start drawing</button><button id="hintLearn">How it works</button></div>
+</div>
+<div class="stats" id="stats"></div>
+<script>
+(() => {
+"use strict";
+const wrap=document.getElementById("wrap");
+const drawCanvas=document.getElementById("drawCanvas");
+const overlayCanvas=document.getElementById("overlayCanvas");
+const dpr=()=>Math.max(1,window.devicePixelRatio||1);
+const drawCtx=drawCanvas.getContext("2d",{alpha:false,desynchronized:true});
+const overCtx=overlayCanvas.getContext("2d",{alpha:true,desynchronized:true});
+const toastEl=document.getElementById("toast");
+const modeLabel=document.getElementById("modeLabel");
+const modeDetail=document.getElementById("modeDetail");
+const strokeCountEl=document.getElementById("strokeCount");
+const statsEl=document.getElementById("stats");
+const eraserCursor=document.getElementById("eraserCursor");
+const State={
+  tool:"pen",color:"#0A0A0A",width:4,highlighterAlpha:.32,markerAlpha:.95,
+  strokes:[],redoStack:[],nextId:1,isDown:false,activePointerId:null,currentStroke:null,
+  erasing:false,eraserRadius:18,lastErasePos:null,eraseSweep:[],pointerCache:new Map(),
+  lastMoveT:0,velocity:0,twoFingerEraseArmed:false,
+  settings:{smoothing:true,dynamicEraser:true,gridCell:96}
+};
+function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
+function lerp(a,b,t){return a+(b-a)*t;}
+function dist2(ax,ay,bx,by){const dx=ax-bx,dy=ay-by;return Math.hypot(dx,dy);}
+function nowMs(){return performance.now();}
+function toast(msg,ms=2200){toastEl.textContent=msg;toastEl.classList.add("show");clearTimeout(toastEl._t);toastEl._t=setTimeout(()=>toastEl.classList.remove("show"),ms);}
+function setMode(l,d){modeLabel.textContent=l;if(d)modeDetail.textContent="• "+d;}
+function uid(){return "s"+(State.nextId++)+"_"+Math.random().toString(36).slice(2,7);}
+function resizeCanvases(){
+  const rect=wrap.getBoundingClientRect();
+  const w=Math.max(1,Math.floor(rect.width*dpr())),h=Math.max(1,Math.floor(rect.height*dpr()));
+  for(const c of[drawCanvas,overlayCanvas]){c.width=w;c.height=h;c.style.width=rect.width+"px";c.style.height=rect.height+"px";}
+  for(const ctx of[drawCtx,overCtx]){ctx.setTransform(dpr(),0,0,dpr(),0,0);}
+  drawCtx.fillStyle="#FFFFFF";drawCtx.fillRect(0,0,rect.width,rect.height);
+  rebuildIndexAndRedraw();
+}
+window.addEventListener("resize",resizeCanvases);
+const Index={
+  cell:96,map:new Map(),bbox:new Map(),
+  key(cx,cy){return cx+","+cy;},
+  clear(){this.map.clear();this.bbox.clear();},
+  cellsForBbox(bb){
+    const c=this.cell;const out=[];
+    const x0=Math.floor(bb.minX/c),x1=Math.floor(bb.maxX/c),y0=Math.floor(bb.minY/c),y1=Math.floor(bb.maxY/c);
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push(this.key(x,y));
+    return out;
+  },
+  add(s){
+    const bb=bboxOfStroke(s);this.bbox.set(s.id,bb);
+    for(const k of this.cellsForBbox(bb)){if(!this.map.has(k))this.map.set(k,new Set());this.map.get(k).add(s.id);}
+  },
+  remove(id){
+    const bb=this.bbox.get(id);if(!bb)return;
+    for(const k of this.cellsForBbox(bb)){const s=this.map.get(k);if(s){s.delete(id);if(s.size===0)this.map.delete(k);}}
+    this.bbox.delete(id);
+  },
+  queryCapsule(ax,ay,bx,by,r){
+    const minX=Math.min(ax,bx)-r,maxX=Math.max(ax,bx)+r,minY=Math.min(ay,by)-r,maxY=Math.max(ay,by)+r;
+    const bb={minX,minY,maxX,maxY};const keys=this.cellsForBbox(bb);const ids=new Set();
+    for(const k of keys){const s=this.map.get(k);if(s)for(const id of s)ids.add(id);}
+    return ids;
+  }
+};
+function bboxOfStroke(s){
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const p of s.points){if(p.x<minX)minX=p.x;if(p.y<minY)minY=p.y;if(p.x>maxX)maxX=p.x;if(p.y>maxY)maxY=p.y;}
+  const pad=s.width*0.7+2;return{minX:minX-pad,minY:minY-pad,maxX:maxX+pad,maxY:maxY+pad};
+}
+function hexToRgba(hex,a){let h=hex.replace("#","");if(h.length===3)h=h.split("").map(c=>c+c).join("");const r=parseInt(h.slice(0,2),16),g=parseInt(h.slice(2,4),16),b=parseInt(h.slice(4,6),16);return `rgba(${r},${g},${b},${a})`;}
+function strokeStyleFor(s,ctx){
+  if(s.tool==="highlighter"){ctx.strokeStyle=hexToRgba(s.color,State.highlighterAlpha);ctx.globalAlpha=1;ctx.globalCompositeOperation="source-over";}
+  else if(s.tool==="marker"){ctx.strokeStyle=s.color;ctx.globalAlpha=State.markerAlpha;}
+  else{ctx.strokeStyle=s.color;ctx.globalAlpha=1;}
+  ctx.lineCap="round";ctx.lineJoin="round";
+}
+function drawStrokePath(ctx,stroke){
+  const pts=stroke.points;if(pts.length===0)return;
+  if(pts.length===1){ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,Math.max(1,stroke.width/2),0,Math.PI*2);ctx.fillStyle=stroke.tool==="highlighter"?hexToRgba(stroke.color,State.highlighterAlpha):stroke.color;ctx.fill();return;}
+  ctx.beginPath();ctx.lineWidth=stroke.width;strokeStyleFor(stroke,ctx);
+  if(State.settings.smoothing&&pts.length>2){
+    ctx.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length-1;i++){const p0=pts[i],p1=pts[i+1];const mx=(p0.x+p1.x)/2,my=(p0.y+p1.y)/2;ctx.quadraticCurveTo(p0.x,p0.y,mx,my);}
+    const last=pts[pts.length-1];ctx.lineTo(last.x,last.y);
+  }else{ctx.moveTo(pts[0].x,pts[0].y);for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);}
+  ctx.stroke();ctx.globalAlpha=1;
+}
+function drawGrid(ctx,rect){
+  ctx.save();ctx.fillStyle="#F7F8F9";const step=40;
+  for(let x=20;x<rect.width;x+=step)for(let y=20;y<rect.height;y+=step){ctx.beginPath();ctx.arc(x,y,0.9,0,Math.PI*2);ctx.fill();}
+  ctx.restore();
+}
+function drawAllStrokes(){
+  const rect=wrap.getBoundingClientRect();drawCtx.fillStyle="#FFFFFF";drawCtx.fillRect(0,0,rect.width,rect.height);drawGrid(drawCtx,rect);
+  for(const s of State.strokes)drawStrokePath(drawCtx,s);
+}
+function rebuildIndexAndRedraw(){Index.clear();for(const s of State.strokes)Index.add(s);drawAllStrokes();updateStats();}
+function updateStats(){
+  const n=State.strokes.length,pts=State.strokes.reduce((a,s)=>a+s.points.length,0);
+  strokeCountEl.textContent=n+(n===1?" stroke":" strokes");
+  statsEl.innerHTML=`<b>${n}</b> strokes • <b>${pts.toLocaleString()}</b> points • <b>${Index.map.size}</b> cells • <b>${State.erasing?"ERASING":"PEN"}</b>`;
+  if(State.erasing)setMode("Erasing","2-finger wipe • "+Math.round(State.eraserRadius*2)+"px");
+  else setMode(State.tool==="highlighter"?"Highlighter":State.tool==="marker"?"Marker":"Pen",State.tool==="eraser"?"manual eraser":"1-finger draws");
+}
+function canvasPointFromEvent(e){
+  const rect=wrap.getBoundingClientRect();let cx,cy;
+  if(e.touches&&e.touches.length){
+    if(e.touches.length===2){cx=(e.touches[0].clientX+e.touches[1].clientX)/2;cy=(e.touches[0].clientY+e.touches[1].clientY)/2;}
+    else{cx=e.touches[0].clientX;cy=e.touches[0].clientY;}
+  }else{cx=e.clientX;cy=e.clientY;}
+  return{x:cx-rect.left,y:cy-rect.top,rect};
+}
+function pointerPressure(e){let p=(typeof e.pressure==="number"?e.pressure:0.5);if(e.pointerType==="mouse"&&e.buttons)p=0.6;if(p===0)p=0.5;if(p>1)p=1;return p;}
+function pointerSizeProxy(e){const w=(e.width||(e.radiusX?e.radiusX*2:0)||0);const h=(e.height||(e.radiusY?e.radiusY*2:0)||0);const areaProxy=(w&&h)?(w*h):((e.width||0)*2+16);return{w,h,areaProxy};}
+function touchCount(e){if(e.touches)return e.touches.length;return State.pointerCache.size||1;}
+function classifyShouldErase(e,pt){
+  const n=touchCount(e);
+  if(n>=2)return{erase:true,reason:"two-finger",radius:dynamicEraserRadius(n,e)};
+  if(State.tool==="eraser")return{erase:true,reason:"tool",radius:dynamicEraserRadius(1,e)};
+  if(e.pointerType==="pen"&&((e.buttons&32)||e.button===5))return{erase:true,reason:"pen-barrel",radius:16};
+  return{erase:false,reason:"write",radius:dynamicEraserRadius(1,e)};
+}
+function dynamicEraserRadius(n,e){
+  if(!State.settings.dynamicEraser)return State.eraserRadius;
+  const base=State.eraserRadius;
+  if(n>=3)return base*1.9;
+  if(n===2)return base*1.45;
+  if(e&&e.pointerType==="pen")return base*0.95;
+  const sz=e?pointerSizeProxy(e):{areaProxy:16};
+  const bump=clamp((sz.areaProxy-16)/120,0,.55);
+  return base*(1+bump);
+}
+function distPointToSegment(px,py,ax,ay,bx,by){
+  const ABx=bx-ax,ABy=by-ay,APx=px-ax,APy=py-ay,ab2=ABx*ABx+ABy*ABy;
+  if(ab2===0)return Math.hypot(px-ax,py-ay);
+  let t=(APx*ABx+APy*ABy)/ab2;t=clamp(t,0,1);
+  const cx=ax+ABx*t,cy=ay+ABy*t;return Math.hypot(px-cx,py-cy);
+}
+function strokeIntersectsCapsule(stroke,ax,ay,bx,by,r){
+  const bb=Index.bbox.get(stroke.id);
+  const minX=Math.min(ax,bx)-r,maxX=Math.max(ax,bx)+r,minY=Math.min(ay,by)-r,maxY=Math.max(ay,by)+r;
+  if(bb&&(bb.maxX<minX||bb.minX>maxX||bb.maxY<minY||bb.minY>maxY))return false;
+  const pts=stroke.points,hitRadius=r+stroke.width*0.55;
+  if(pts.length===1)return distPointToSegment(pts[0].x,pts[0].y,ax,ay,bx,by)<=hitRadius;
+  for(let i=0;i<pts.length-1;i++){
+    const p=pts[i],q=pts[i+1];
+    if(distPointToSegment(p.x,p.y,ax,ay,bx,by)<=hitRadius)return true;
+    if(i===pts.length-2)if(distPointToSegment(q.x,q.y,ax,ay,bx,by)<=hitRadius)return true;
+    const mx=(p.x+q.x)/2,my=(p.y+q.y)/2;
+    if(distPointToSegment(mx,my,ax,ay,bx,by)<=hitRadius)return true;
+  }
+  return false;
+}
+function splitStrokeByCapsule(stroke,ax,ay,bx,by,r){
+  const pts=stroke.points,hitRadius=r+stroke.width*0.52;
+  const keep=pts.map(p=>distPointToSegment(p.x,p.y,ax,ay,bx,by)>hitRadius);
+  if(keep.every(Boolean))return[stroke];
+  if(keep.every(v=>!v))return[];
+  const fragments=[];let run=[];
+  for(let i=0;i<pts.length;i++){
+    if(keep[i])run.push(pts[i]);
+    else{if(run.length>=1){if(run.length===1)fragments.push(run.slice());else if(run.length>=2)fragments.push(run.slice());run=[];}}
+  }
+  if(run.length)fragments.push(run);
+  return fragments.map(seg=>({id:uid(),tool:stroke.tool,color:stroke.color,width:stroke.width,opacity:stroke.opacity,points:seg}));
+}
+function beginErase(at,radius,reason){
+  State.erasing=true;State.eraseSweep=[{x:at.x,y:at.y,r:radius}];State.lastErasePos={x:at.x,y:at.y};
+  overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());
+  if(navigator.vibrate)try{navigator.vibrate(12);}catch(_){}
+  setMode("Erasing",reason==="two-finger"?"2-finger wipe":reason);updateStats();toast("Erasing — keep wiping",900);
+}
+function updateEraseVisual(at,radius){
+  const rPx=radius;
+  overCtx.save();overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());
+  overCtx.globalAlpha=0.16;overCtx.fillStyle="#0D0D0D";overCtx.strokeStyle="rgba(13,13,13,0.55)";overCtx.lineWidth=1.2;
+  if(State.eraseSweep.length>1){
+    overCtx.beginPath();overCtx.moveTo(State.eraseSweep[0].x,State.eraseSweep[0].y);
+    for(let i=1;i<State.eraseSweep.length;i++)overCtx.lineTo(State.eraseSweep[i].x,State.eraseSweep[i].y);
+    overCtx.lineWidth=rPx*2;overCtx.lineCap="round";overCtx.lineJoin="round";overCtx.strokeStyle="rgba(196,18,47,0.14)";overCtx.stroke();
+  }
+  overCtx.globalAlpha=1;overCtx.beginPath();overCtx.arc(at.x,at.y,rPx,0,Math.PI*2);overCtx.fillStyle="rgba(255,255,255,0.92)";overCtx.fill();overCtx.strokeStyle="rgba(13,13,13,0.92)";overCtx.lineWidth=1.8;overCtx.stroke();overCtx.restore();
+  eraserCursor.style.left=(at.x+wrap.getBoundingClientRect().left)+"px";eraserCursor.style.top=(at.y+wrap.getBoundingClientRect().top)+"px";
+  eraserCursor.style.width=(rPx*2)+"px";eraserCursor.style.height=(rPx*2)+"px";eraserCursor.classList.add("on");
+}
+function endErase(){State.erasing=false;State.lastErasePos=null;State.eraseSweep=[];overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());eraserCursor.classList.remove("on");updateStats();}
+function applyEraseCapsule(ax,ay,bx,by,r){
+  const candidateIds=Index.queryCapsule(ax,ay,bx,by,r);if(candidateIds.size===0)return 0;let affected=0;
+  const toProcess=State.strokes.filter(s=>candidateIds.has(s.id));
+  for(const stroke of toProcess){
+    if(!strokeIntersectsCapsule(stroke,ax,ay,bx,by,r))continue;
+    const idx=State.strokes.findIndex(s=>s.id===stroke.id);if(idx===-1)continue;
+    State.strokes.splice(idx,1);Index.remove(stroke.id);affected++;
+    const survivors=splitStrokeByCapsule(stroke,ax,ay,bx,by,r);
+    for(const frag of survivors){State.strokes.push(frag);Index.add(frag);}
+  }
+  if(affected>0){drawAllStrokes();State.redoStack=[];updateStats();}
+  return affected;
+}
+function beginStroke(at,e){
+  const pressure=pointerPressure(e),w=computeStrokeWidth(pressure,e);
+  const stroke={id:uid(),tool:State.tool==="eraser"?"pen":State.tool,color:State.color,width:w,opacity:1,points:[{x:at.x,y:at.y,p:pressure,t:nowMs()}]};
+  State.currentStroke=stroke;State.isDown=true;
+  overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());
+}
+function extendStroke(at,e){
+  if(!State.currentStroke)return;
+  const pressure=pointerPressure(e),pt={x:at.x,y:at.y,p:pressure,t:nowMs()};
+  const last=State.currentStroke.points[State.currentStroke.points.length-1];
+  if(dist2(last.x,last.y,pt.x,pt.y)<0.7)return;
+  State.currentStroke.points.push(pt);drawLiveStroke();
+}
+function endStroke(){
+  if(!State.currentStroke)return;
+  if(State.currentStroke.points.length>=1){State.strokes.push(State.currentStroke);Index.add(State.currentStroke);State.redoStack=[];drawAllStrokes();updateStats();}
+  State.currentStroke=null;overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());
+}
+function drawLiveStroke(){const s=State.currentStroke;if(!s)return;const rect=wrap.getBoundingClientRect();overCtx.clearRect(0,0,rect.width,rect.height);drawStrokePath(overCtx,s);}
+function computeStrokeWidth(pressure,e){
+  let w=State.width;
+  if(State.tool==="highlighter")w=Math.max(10,State.width*2.2);
+  if(State.tool==="marker")w=Math.max(6,State.width*1.6);
+  const p=clamp(pressure,.2,1);w=w*(0.92+p*0.22);return w;
+}
+let rafPending=false,pendingMove=null;
+function scheduleMove(h){pendingMove=h;if(!rafPending){rafPending=true;requestAnimationFrame(()=>{rafPending=false;const fn=pendingMove;pendingMove=null;if(fn)fn();});}}
+wrap.addEventListener("pointerdown",onPointerDown,{passive:false});
+wrap.addEventListener("pointermove",onPointerMove,{passive:false});
+wrap.addEventListener("pointerup",onPointerUp,{passive:false});
+wrap.addEventListener("pointercancel",onPointerCancel,{passive:false});
+wrap.addEventListener("touchstart",onTouchStart,{passive:false});
+wrap.addEventListener("touchmove",onTouchMove,{passive:false});
+wrap.addEventListener("touchend",onTouchEnd,{passive:false});
+wrap.addEventListener("touchcancel",onTouchCancel,{passive:false});
+wrap.addEventListener("contextmenu",e=>e.preventDefault());
+function onPointerDown(e){
+  if(e.pointerType==="mouse"&&e.button!==0)return;
+  e.preventDefault();wrap.setPointerCapture&&wrap.setPointerCapture(e.pointerId);
+  State.pointerCache.set(e.pointerId,{x:e.clientX,y:e.clientY,e});
+  const pt=canvasPointFromEvent(e),cls=classifyShouldErase(e,pt);
+  State.eraserRadius=cls.radius;State.twoFingerEraseArmed=(touchCount(e)>=2);
+  if(cls.erase){beginErase(pt,cls.radius,cls.reason);State.eraseSweep.push({x:pt.x,y:pt.y,r:cls.radius});State.lastErasePos={x:pt.x,y:pt.y};updateEraseVisual(pt,cls.radius);applyEraseCapsule(pt.x,pt.y,pt.x,pt.y,cls.radius);}
+  else beginStroke(pt,e);
+  State.activePointerId=e.pointerId;State.lastMoveT=nowMs();
+}
+function onPointerMove(e){
+  if(!State.isDown&&!State.erasing)return;
+  e.preventDefault();
+  if(State.pointerCache.has(e.pointerId))State.pointerCache.set(e.pointerId,{x:e.clientX,y:e.clientY,e});else State.pointerCache.set(e.pointerId,{x:e.clientX,y:e.clientY,e});
+  const n=State.pointerCache.size;
+  if(n>=2&&!State.erasing){
+    const pt=canvasPointFromEvent(e),cls=classifyShouldErase(e,pt);
+    if(State.currentStroke){State.strokes.push(State.currentStroke);Index.add(State.currentStroke);State.currentStroke=null;drawAllStrokes();}
+    beginErase(pt,cls.radius,cls.reason);State.lastErasePos={x:pt.x,y:pt.y};State.eraseSweep=[{x:pt.x,y:pt.y,r:cls.radius}];updateEraseVisual(pt,cls.radius);return;
+  }
+  scheduleMove(()=>{
+    const pt=canvasPointFromEvent(e);const now=nowMs(),dt=Math.max(1,now-State.lastMoveT);
+    if(State.lastErasePos){const v=dist2(State.lastErasePos.x,State.lastErasePos.y,pt.x,pt.y)/dt*16;State.velocity=lerp(State.velocity,v,0.35);}
+    State.lastMoveT=now;
+    if(State.erasing){
+      const r=dynamicEraserRadius(n,e);State.eraserRadius=r;const prev=State.lastErasePos||pt;
+      applyEraseCapsule(prev.x,prev.y,pt.x,pt.y,r);State.eraseSweep.push({x:pt.x,y:pt.y,r});
+      if(State.eraseSweep.length>80)State.eraseSweep.splice(0,State.eraseSweep.length-80);
+      State.lastErasePos={x:pt.x,y:pt.y};updateEraseVisual(pt,r);
+    }else extendStroke(pt,e);
+  });
+}
+function onPointerUp(e){
+  e.preventDefault();State.pointerCache.delete(e.pointerId);
+  if(State.erasing){if(State.pointerCache.size>=1){const rem=[...State.pointerCache.values()][0];if(rem){const pt=canvasPointFromEvent(rem.e);State.lastErasePos={x:pt.x,y:pt.y};}return;}endErase();State.isDown=false;State.activePointerId=null;toast("Back to drawing",1100);return;}
+  endStroke();State.isDown=false;State.activePointerId=null;State.twoFingerEraseArmed=false;
+}
+function onPointerCancel(e){State.pointerCache.delete(e.pointerId);if(State.erasing)endErase();if(State.currentStroke){State.currentStroke=null;overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());}State.isDown=false;}
+function onTouchStart(e){
+  e.preventDefault();const pt=canvasPointFromEvent(e);
+  const fake={touches:e.touches,pointerType:"touch",pressure:0.6,buttons:1,clientX:pt.x+wrap.getBoundingClientRect().left,clientY:pt.y+wrap.getBoundingClientRect().top,width:(e.touches[0]?.radiusX?e.touches[0].radiusX*2:0)};
+  const cls=classifyShouldErase(fake,pt);State.eraserRadius=cls.radius;
+  if(cls.erase){beginErase(pt,cls.radius,cls.reason);State.eraseSweep.push({x:pt.x,y:pt.y,r:cls.radius});State.lastErasePos={x:pt.x,y:pt.y};updateEraseVisual(pt,cls.radius);applyEraseCapsule(pt.x,pt.y,pt.x,pt.y,cls.radius);}else beginStroke(pt,fake);
+  State.isDown=true;
+}
+function onTouchMove(e){
+  e.preventDefault();if(!State.isDown&&!State.erasing)return;
+  const pt=canvasPointFromEvent(e);
+  const fake={touches:e.touches,pointerType:"touch",pressure:0.6,buttons:1,clientX:pt.x+wrap.getBoundingClientRect().left,clientY:pt.y+wrap.getBoundingClientRect().top,width:(e.touches[0]?.radiusX?e.touches[0].radiusX*2:0)};
+  const n=e.touches.length;
+  if(n>=2&&!State.erasing){const cls=classifyShouldErase(fake,pt);if(State.currentStroke){State.strokes.push(State.currentStroke);Index.add(State.currentStroke);State.currentStroke=null;drawAllStrokes();}beginErase(pt,cls.radius,cls.reason);State.lastErasePos={x:pt.x,y:pt.y};State.eraseSweep=[{x:pt.x,y:pt.y,r:cls.radius}];updateEraseVisual(pt,cls.radius);return;}
+  scheduleMove(()=>{
+    if(State.erasing){const r=dynamicEraserRadius(n,fake);State.eraserRadius=r;const prev=State.lastErasePos||pt;applyEraseCapsule(prev.x,prev.y,pt.x,pt.y,r);State.eraseSweep.push({x:pt.x,y:pt.y,r});if(State.eraseSweep.length>80)State.eraseSweep.splice(0,State.eraseSweep.length-80);State.lastErasePos={x:pt.x,y:pt.y};updateEraseVisual(pt,r);}else extendStroke(pt,fake);
+  });
+}
+function onTouchEnd(e){
+  e.preventDefault();
+  if(State.erasing){if(e.touches.length>=1){const pt=canvasPointFromEvent(e);State.lastErasePos={x:pt.x,y:pt.y};return;}endErase();State.isDown=false;toast("Back to drawing",1100);return;}
+  endStroke();State.isDown=false;
+}
+function onTouchCancel(e){e.preventDefault();if(State.erasing)endErase();if(State.currentStroke){State.currentStroke=null;overCtx.clearRect(0,0,overlayCanvas.width/dpr(),overlayCanvas.height/dpr());}State.isDown=false;}
+const toolbar=document.getElementById("toolbar");
+toolbar.addEventListener("click",(e)=>{
+  const btn=e.target.closest("button");if(!btn)return;
+  const tool=btn.dataset.tool,action=btn.dataset.action,color=btn.dataset.color;
+  if(tool){document.querySelectorAll(".tool[data-tool]").forEach(b=>b.classList.remove("active"));btn.classList.add("active");State.tool=tool;setMode(tool==="eraser"?"Eraser":tool==="highlighter"?"Highlighter":tool==="marker"?"Marker":"Pen",tool==="eraser"?"manual — or use 2-finger wipe":"ready");if(tool==="eraser")toast("Manual eraser on — or just use 2-finger wipe anywhere");}
+  if(color){State.color=color;document.querySelectorAll(".swatch").forEach(s=>s.classList.remove("active"));btn.classList.add("active");}
+  if(action==="undo")doUndo();if(action==="redo")doRedo();if(action==="clear")doClear();if(action==="save")doSave();
+});
+document.getElementById("thick").addEventListener("input",e=>{State.width=parseInt(e.target.value,10);});
+function doUndo(){if(State.strokes.length===0){toast("Nothing to undo");return;}const s=State.strokes.pop();Index.remove(s.id);State.redoStack.push(s);drawAllStrokes();updateStats();}
+function doRedo(){if(State.redoStack.length===0){toast("Nothing to redo");return;}const s=State.redoStack.pop();State.strokes.push(s);Index.add(s);drawAllStrokes();updateStats();}
+function doClear(){if(State.strokes.length===0)return;if(!confirm("Clear the entire board?"))return;State.strokes=[];State.redoStack=[];Index.clear();drawAllStrokes();updateStats();toast("Board cleared");}
+function doSave(){const a=document.createElement("a");a.download="cisco-whiteboard-"+new Date().toISOString().slice(0,10)+".png";a.href=drawCanvas.toDataURL("image/png");a.click();toast("PNG exported");}
+window.addEventListener("keydown",(e)=>{
+  if(e.key==="z"&&(e.ctrlKey||e.metaKey)){e.preventDefault();doUndo();}
+  if(e.key==="y"&&(e.ctrlKey||e.metaKey)){e.preventDefault();doRedo();}
+  if(e.key==="p"&&!e.ctrlKey&&!e.metaKey){State.tool="pen";document.querySelector('[data-tool=pen]')?.click();}
+  if(e.key==="e"&&!e.ctrlKey&&!e.metaKey){State.tool="eraser";document.querySelector('[data-tool=eraser]')?.click();}
+  if(e.key==="Escape"){if(State.erasing)endErase();document.getElementById("hint").style.display="none";}
+});
+document.getElementById("hintClose").addEventListener("click",()=>document.getElementById("hint").style.display="none");
+document.getElementById("hintGotIt").addEventListener("click",()=>{document.getElementById("hint").style.display="none";toast("Draw with 1 finger • Erase with 2-finger wipe");});
+document.getElementById("hintLearn").addEventListener("click",()=>{toast("Natural Erase uses 2-finger detection — guaranteed on Cisco panels. Heuristic palm-area is not exposed by firmware.",4200);});
+function saveLocal(){try{const data={strokes:State.strokes,color:State.color,width:State.width,tool:State.tool};localStorage.setItem("cisco-natural-erase:v2",JSON.stringify(data));}catch(_){}}
+function loadLocal(){try{const raw=localStorage.getItem("cisco-natural-erase:v2");if(!raw)return;const data=JSON.parse(raw);if(Array.isArray(data.strokes)){State.strokes=data.strokes;State.color=data.color||State.color;State.width=data.width||State.width;State.tool=data.tool||"pen";document.getElementById("thick").value=State.width;document.querySelectorAll(".swatch").forEach(s=>s.classList.toggle("active",s.dataset.color===State.color));document.querySelectorAll(".tool[data-tool]").forEach(b=>b.classList.toggle("active",b.dataset.tool===State.tool));}}catch(_){}}
+setInterval(saveLocal,1200);window.addEventListener("beforeunload",saveLocal);
+loadLocal();resizeCanvases();
+window.addEventListener("pointerdown",e=>State.pointerCache.set(e.pointerId,{x:e.clientX,y:e.clientY,e}),{passive:true});
+window.addEventListener("pointerup",e=>State.pointerCache.delete(e.pointerId),{passive:true});
+window.addEventListener("pointercancel",e=>State.pointerCache.delete(e.pointerId),{passive:true});
+console.log("%c Cisco Natural Erase — ready. 1-finger draws, 2-finger wipe erases. ","background:#0D0D0D;color:#fff;padding:6px 10px;border-radius:8px");
+window.CiscoNaturalErase={getState:()=>({strokes:State.strokes.length,erasing:State.erasing,tool:State.tool}),clear:doClear,undo:doUndo,redo:doRedo,exportPNG:()=>drawCanvas.toDataURL("image/png"),_test:{applyEraseCapsule,strokeIntersectsCapsule,splitStrokeByCapsule,classifyShouldErase,dynamicEraserRadius,Index,State}};
+})();
+</script>
+</body>
+</html>
